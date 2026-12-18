@@ -163,7 +163,7 @@ end
 
 ---@param buf integer
 ---@param target? { command?: string, cursor?: integer }
----@param source? "explicit_write"|"debounce"|"textchange"
+---@param source? "explicit_write"|"debounce"
 function M.write(buf, target, source)
   local bufinfo = M.buffers[buf]
   target = target or {}
@@ -488,7 +488,9 @@ function M.handle_text_changed(buf)
     log.trace("integrated.text_changed.skip.writing")
     return
   end
-  M.write(buf, nil, "textchange")
+  -- Unmarked TextChanged comes from terminal redraws, which can move the
+  -- window cursor. Follow the tracked shell cursor instead of syncing it.
+  keep_cursor_at_command_offset(buf, api.buffers[buf].shell_state.cursor)
 end
 
 ---Open the integrated terminal editor for the target terminal.
