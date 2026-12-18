@@ -246,4 +246,19 @@ function M.location_from_offset(buf, start_cursor, offset)
   return { row, col }
 end
 
+---Run a local edit without changing the terminal buffer's line count.
+---Removed lines are added back as empty lines at the buffer end. A terminal
+---refresh would otherwise re-add the missing grid rows and move windows that
+---have their cursor on the last line down with them.
+---@param buf integer
+---@param edit fun()
+function M.preserve_line_count(buf, edit)
+  local line_count = vim.api.nvim_buf_line_count(buf)
+  edit()
+  local removed_count = line_count - vim.api.nvim_buf_line_count(buf)
+  if removed_count > 0 then
+    vim.api.nvim_buf_set_lines(buf, -1, -1, false, vim.fn["repeat"]({ "" }, removed_count))
+  end
+end
+
 return M

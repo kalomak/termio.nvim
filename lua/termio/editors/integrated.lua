@@ -292,8 +292,11 @@ local function paste_register_from_normal_mode(buf, after)
 end
 
 local function delete_visual_selection_then(action)
-  mark_unsynced_edit(vim.api.nvim_get_current_buf())
-  vim.cmd("normal! d")
+  local buf = vim.api.nvim_get_current_buf()
+  mark_unsynced_edit(buf)
+  terminal_buffer.preserve_line_count(buf, function()
+    vim.cmd("normal! d")
+  end)
   if action then
     action()
   end
@@ -421,7 +424,9 @@ function M.apply_delete_operator(motion_type)
   end
   local offset = command_offset_at_operator_start(buf)
   mark_unsynced_edit(buf)
-  delete_operator_motion_range(motion_type)
+  terminal_buffer.preserve_line_count(buf, function()
+    delete_operator_motion_range(motion_type)
+  end)
   after_delete(buf, offset)
 end
 
