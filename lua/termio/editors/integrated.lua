@@ -166,6 +166,10 @@ end
 ---@param source? "explicit_write"|"debounce"|"textchange"
 function M.write(buf, target, source)
   local bufinfo = M.buffers[buf]
+  if not bufinfo then
+    -- Debounced callbacks can outlive the buffer (BufDelete clears the state).
+    return
+  end
   target = target or {}
   source = source or "explicit_write"
   local command_state = helpers.ensure_buffer_state(api.buffers, buf).shell_state
@@ -901,6 +905,7 @@ M.setup = function()
         group = editgroup,
         buffer = args.buf,
         callback = function(args)
+          debounced_sync.cancel(args.buf)
           M.buffers[args.buf] = nil
           vim.api.nvim_del_augroup_by_id(editgroup)
         end,
@@ -909,7 +914,8 @@ M.setup = function()
         group = editgroup,
         buffer = args.buf,
         callback = function(args)
-          if M.buffers[args.buf].pending_sync_event == "term_leave" then
+          local buffer_state = M.buffers[args.buf]
+          if not buffer_state or buffer_state.pending_sync_event == "term_leave" then
             return
           end
           refresh_integrated_state(args.buf, vim.api.nvim_win_get_cursor(0))

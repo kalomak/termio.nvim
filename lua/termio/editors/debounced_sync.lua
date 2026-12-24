@@ -59,9 +59,19 @@ function M.register(edit_buf, read_state, callbacks)
       callbacks.cursor
     )
   end
+  -- Invalidate pending callbacks when the edit buffer goes away. BufDelete is
+  -- enough for :bdelete (the buffer stays valid, so "is_valid" is not enough).
+  vim.api.nvim_create_autocmd("BufDelete", {
+    buffer = edit_buf,
+    callback = function()
+      M.cancel(edit_buf)
+      states[edit_buf] = nil
+    end,
+  })
   vim.api.nvim_create_autocmd("BufWipeout", {
     buffer = edit_buf,
     callback = function()
+      M.cancel(edit_buf)
       states[edit_buf] = nil
     end,
   })
@@ -71,6 +81,9 @@ end
 ---@param edit_buf integer
 function M.suspend(edit_buf)
   local state = states[edit_buf]
+  if not state then
+    return
+  end
   state.suspended = true
   M.cancel(edit_buf)
 end
@@ -78,13 +91,20 @@ end
 ---Resume synchronization.
 ---@param edit_buf integer
 function M.resume(edit_buf)
-  states[edit_buf].suspended = false
+  local state = states[edit_buf]
+  if not state then
+    return
+  end
+  state.suspended = false
 end
 
 ---Cancel pending command and cursor synchronization.
 ---@param edit_buf integer
 function M.cancel(edit_buf)
   local state = states[edit_buf]
+  if not state then
+    return
+  end
   state.command.generation = state.command.generation + 1
   state.cursor.generation = state.cursor.generation + 1
 end

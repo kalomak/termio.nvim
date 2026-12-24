@@ -435,6 +435,33 @@ T["integrated edit"]["debounces command sync"] = function()
   end)
 end
 
+T["integrated edit"]["cancels pending debounce when buffer is deleted"] = function()
+  child.lua([[
+    _G.termio_test_calls = {}
+    local debounced_sync = require("termio.editors.debounced_sync")
+    local buf = vim.api.nvim_create_buf(true, true)
+    vim.bo[buf].bufhidden = "hide"
+    vim.api.nvim_set_current_buf(buf)
+    _G.termio_test_buf = buf
+    debounced_sync.register(buf, function()
+      return { command = "x", cursor = 1 }
+    end, {
+      command = function()
+        table.insert(_G.termio_test_calls, "command")
+      end,
+      cursor = function()
+        table.insert(_G.termio_test_calls, "cursor")
+      end,
+    })
+    vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
+  ]])
+  -- Hide the buffer so bdelete leaves it valid (matches a hidden terminal).
+  child.lua([[vim.cmd("enew")]])
+  child.cmd("bdelete! " .. child.lua_get([[_G.termio_test_buf]]))
+  vim.wait(300)
+  Helpers.expect.equality(child.lua_get([[_G.termio_test_calls]]), {})
+end
+
 T["integrated edit"]["bbvec text change keeps editor draft"] = function()
   local buf = Helpers.open_shell(child)
   child.api.nvim_input("i")
