@@ -53,6 +53,79 @@ local function parse_command_state(sequence, marker)
   return command and { command = command, cursor = tonumber(cursor) } or nil
 end
 
+---Convert a terminal cursor column (display cells) into a byte column in the
+---buffer line, so multi-byte prompt glyphs (e.g. starship's "❯") do not shift
+---the start of command text.
+---@param buf integer
+---@param cursor integer[]
+---@return integer[]
+local function cursor_to_byte_cursor(buf, cursor)
+  local row, cell_col = cursor[1], cursor[2] or 0
+  if cell_col <= 0 or not vim.api.nvim_buf_is_valid(buf) then
+    return { row, 0 }
+  end
+  local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1]
+  if not line then
+    return cursor
+  end
+  local width, byte_col = 0, 0
+  for _, ch in ipairs(vim.fn.split(line, "\\zs")) do
+    byte_col = byte_col + #ch
+    local w = vim.fn.strdisplaywidth(ch)
+    width = width + w
+    if width >= cell_col then
+      break
+    end
+  end
+  return { row, byte_col }
+end
+
+---Apply a byte cursor once the prompt line has rendered at the raw display column.
+---@param buf integer
+---@param raw_cursor integer[]
+---@param callback fun(cursor: integer[])
+local function when_prompt_cursor_rendered(buf, raw_cursor, callback)
+  local timeout = config.options.timeouts.render_command
+  local deadline = vim.uv.now() + timeout.limit_ms
+
+  local function current_line()
+    if not vim.api.nvim_buf_is_valid(buf) then
+      return nil
+    end
+    return vim.api.nvim_buf_get_lines(buf, raw_cursor[1] - 1, raw_cursor[1], false)[1]
+  end
+
+  local function apply()
+    if not vim.api.nvim_buf_is_valid(buf) then
+      return
+    end
+    callback(cursor_to_byte_cursor(buf, raw_cursor))
+  end
+
+  local function is_ready(line)
+    local cell_col = raw_cursor[2] or 0
+    return line == nil
+      or cell_col <= 0
+      or (#line >= cell_col and vim.fn.strdisplaywidth(line) >= cell_col)
+  end
+
+  local line = current_line()
+  if is_ready(line) then
+    apply()
+    return
+  end
+
+  local function attempt()
+    line = current_line()
+    if is_ready(line) then
+      apply()
+    elseif vim.uv.now() < deadline then
+      vim.defer_fn(attempt, timeout.interval_ms)
+    end
+  end
+  vim.schedule(attempt)
+end
+
 ---@param state { shell_state: CommandState }
 ---@param command_state CommandState
 local function update_command_state(state, command_state)
@@ -93,6 +166,9 @@ function M.handle_term_request(buffers, args)
     state.prompt_start_cursor = args.data.cursor
     state.shell_phase = "prompt"
     state.might_have_completions = false
+    when_prompt_cursor_rendered(args.buf, args.data.cursor, function(cursor)
+      state.prompt_start_cursor = cursor
+    end)
     return true
   end
   if sequence:match("^\27]133;B") then
@@ -101,7 +177,11 @@ function M.handle_term_request(buffers, args)
     state.active_prompt_source = "osc133"
     state.active_prompt_process = nil
     state.shell_phase = "input"
-    emit_prompt_rendered(args.buf, args.data.cursor)
+    when_prompt_cursor_rendered(args.buf, args.data.cursor, function(cursor)
+      state.prompt_end_cursor = cursor
+      state.active_prompt_cursor = cursor
+      emit_prompt_rendered(args.buf, cursor)
+    end)
     return true
   end
   if sequence:match("^\27]133;C") then
