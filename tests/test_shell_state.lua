@@ -35,6 +35,29 @@ T["latest OSC133 prompt end becomes active prompt"] = function()
   MiniTest.expect.equality(state.active_prompt_cursor, { 2, 4 })
 end
 
+T["OSC133 prompt end converts display cursor to byte column"] = function()
+  local buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "❯ " })
+  local state = state_for("\027]133;B\007", { 1, 2 })
+
+  MiniTest.expect.equality(state.prompt_end_cursor, { 1, #"❯ " })
+  MiniTest.expect.equality(state.active_prompt_cursor, { 1, #"❯ " })
+end
+
+T["OSC133 prompt end converts cursor after prompt renders"] = function()
+  local buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
+  local state = state_for("\027]133;B\007", { 1, 2 })
+
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "❯ " })
+  -- TODO: no fixed waits
+  vim.wait(100, function()
+    return vim.deep_equal(state.prompt_end_cursor, { 1, #"❯ " })
+  end)
+  MiniTest.expect.equality(state.prompt_end_cursor, { 1, #"❯ " })
+  MiniTest.expect.equality(state.active_prompt_cursor, { 1, #"❯ " })
+end
+
 T["OSC133 prompt end emits prompt rendered event"] = function()
   local event_buf
   vim.api.nvim_create_autocmd("User", {
