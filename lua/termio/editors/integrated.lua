@@ -819,7 +819,7 @@ local function update_buffer_keymaps(update)
     if vim.api.nvim_buf_is_valid(buf) then
       update(buffer_state)
     else
-      -- TODO: Remove this? cleanup through BufDelete.
+      -- TODO: Remove this? cleanup through BufWipeout.
       log.debug("integrated.buffer.invalid", { buf = buf })
       M.buffers[buf] = nil
     end
@@ -901,7 +901,7 @@ M.setup = function()
           M.close(args.buf)
         end,
       })
-      vim.api.nvim_create_autocmd("BufDelete", {
+      vim.api.nvim_create_autocmd("BufWipeout", {
         group = editgroup,
         buffer = args.buf,
         callback = function(args)

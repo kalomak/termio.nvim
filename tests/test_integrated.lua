@@ -45,6 +45,17 @@ T["integrated keymaps"]["allows configured terminal name pattern"] = function()
   MiniTest.expect.equality(Helpers.has_terminal_esc_mapping(child), true)
 end
 
+T["integrated keymaps"]["keeps state when terminal buffer becomes unlisted"] = function()
+  local buf = Helpers.open_shell(child)
+  child.lua([[vim.bo[...].buflisted = false]], { buf })
+  child.wait(100)
+  MiniTest.expect.equality(has_buffer_map(buf, "t", "<CR>"), true)
+  MiniTest.expect.equality(
+    child.lua_get([[require("termio.api").buffers[...] ~= nil]], { buf }),
+    true
+  )
+end
+
 T["integrated keymaps"]["disable unloads action keymaps but keeps toggle"] = function()
   local buf = Helpers.open_shell(child)
   MiniTest.expect.equality(has_buffer_map(buf, "t", "<CR>"), true)
